@@ -1,0 +1,5 @@
+[
+  {"id": "test-a", "no": "01", "name": "テスト・ファイターA", "aliases": ["Test A", "てすとえー"], "order": 1},
+  {"id": "test-b", "no": "02", "name": "テスト・ファイターB", "aliases": ["Test B"], "order": 2},
+  {"id": "test-c", "no": "03", "name": "テスト・ファイターC", "aliases": ["Test C"], "order": 3}
+]

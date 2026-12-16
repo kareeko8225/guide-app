@@ -1,0 +1,48 @@
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;font-size:17px;line-height:1.7;color:#1c2430;background:#f4f6f8}
+.top{background:#0f2a4a;color:#fff;padding:14px 16px 10px}
+.top h1{margin:0;font-size:22px}
+.top h1 a{color:#fff;text-decoration:none}
+.sub{margin:2px 0 10px;color:#c8d6e5;font-size:13px}
+.topnav{display:flex;flex-wrap:wrap;gap:8px}
+.topnav button,button{font-size:16px;padding:9px 14px;border-radius:8px;border:1px solid #0f2a4a;background:#fff;color:#0f2a4a;cursor:pointer}
+main{max-width:960px;margin:0 auto;padding:12px 14px 40px}
+.panel{background:#fff;border-radius:12px;padding:16px;margin-top:12px}
+.status{background:#fff8e1;border:1px solid #e6c87a;border-radius:10px;padding:10px 12px;margin-top:12px}
+.status.offline{background:#fdecea;border-color:#e0a19a}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:12px}
+.card{border:1px solid #d5dde6;border-radius:10px;padding:10px 12px;background:#fff;text-align:left;cursor:pointer}
+.card:hover{border-color:#0f2a4a}
+.card .no{font-size:12px;color:#5b6b7d}
+.card .name{font-weight:700;font-size:17px}
+.card .alias{font-size:12px;color:#5b6b7d}
+.badge{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:2px 9px;margin:2px 3px 2px 0;border:1px solid transparent}
+.b-rizeas{background:#e8f0fe;border-color:#7aa5e8;color:#173a75}
+.b-integrated{background:#e6f4ea;border-color:#7fb98d;color:#174d2c}
+.b-memo{background:#f3e8fd;border-color:#b388e0;color:#4a2170}
+.b-warn{background:#fff3cd;border-color:#d9a800;color:#6b4e00}
+.b-empty{background:#eceff1;border-color:#b0bec5;color:#455a64}
+.b-source{background:#e0f2f1;border-color:#4db6ac;color:#004d40}
+.search input,input[type=text],input[type=password],input[type=search]{width:100%;font-size:17px;padding:10px;border:1px solid #9fb0c0;border-radius:8px;margin-top:4px}
+label{display:block;margin:10px 0}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.hint{font-size:13px;color:#5b6b7d}
+.section{border-top:2px solid #d5dde6;margin-top:18px;padding-top:8px}
+.section h3{margin:6px 0}
+.block{border:1px solid #d5dde6;border-left-width:6px;border-radius:10px;padding:12px;margin:10px 0}
+.block.rizeas{border-left-color:#2f6fd0;background:#f7faff}
+.block.integrated{border-left-color:#2e8b57;background:#f7fcf8}
+.block.memo{border-left-color:#7e57c2;background:#fbf7ff}
+.block h4{margin:0 0 6px}
+.block .empty{color:#5b6b7d}
+table.sources{border-collapse:collapse;width:100%;font-size:14px}
+table.sources th,table.sources td{border:1px solid #cfd8dc;padding:6px 8px;text-align:left;vertical-align:top}
+table.sources th{background:#eef2f5}
+.md p{margin:8px 0}
+.md ul,.md ol{padding-left:22px}
+.md a{color:#0b5cad}
+.md h4{margin:14px 0 4px}
+.note{font-size:14px;color:#5b6b7d}
+.list button{display:block;width:100%;text-align:left;margin:6px 0}
+.foot{max-width:960px;margin:0 auto;padding:0 14px 30px;color:#5b6b7d;font-size:13px}
+@media (max-width:480px){body{font-size:16px}.top h1{font-size:19px}.grid{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}}

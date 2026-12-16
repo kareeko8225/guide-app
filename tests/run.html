@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head><meta charset="utf-8"><title>パーサのテスト（ブラウザ）</title></head>
+<body>
+<h1>パーサのテスト（ブラウザ）</h1>
+<pre id="out">実行中…</pre>
+<script src="../parser.js"></script>
+<script>
+var P = window.GuideParser;
+var results = [];
+function check(name, cond) { results.push((cond ? 'PASS' : 'FAIL') + ' ' + name); }
+function load(name) { return fetch('fixtures/' + name).then(function (r) { return r.text(); }); }
+Promise.all([load('sample-integrated-mario.md'), load('sample-integrated-sora.md'), load('sample-rizeas-mario.md'), load('sample-rizeas-isabelle.md')]).then(function (files) {
+  var mario = P.parseCharacterFile(files[0]);
+  var sora = P.parseCharacterFile(files[1]);
+  var rizeasMario = P.parseCharacterFile(files[2]);
+  var isabelle = P.parseCharacterFile(files[3]);
+  check('マリオ: 出典10行', mario.sources.rows.length === 10);
+  check('マリオ: 先頭の出典URL', mario.sources.rows[0].url === 'https://www.youtube.com/watch?v=m3Ad0geR4Vk');
+  check('マリオ: 確認できず合計1件（sources注記を数えない）', mario.badges.totalUnconfirmed === 1);
+  check('ソラ: 節内の出典6件', sora.sources.inSection.length === 6);
+  check('ソラ: 確認できず合計2件', sora.badges.totalUnconfirmed === 2);
+  check('りぜあす版マリオ: 未収録ではない', rizeasMario.badges.unrecorded === false);
+  check('しずえ: 未収録', isabelle.badges.unrecorded === true);
+  check('検索: まりお→マリオ', P.matchesCharacter({ id: 'mario', no: '01', name: 'マリオ', aliases: ['Mario'] }, 'まりお'));
+  var fails = results.filter(function (r) { return r.indexOf('FAIL') === 0; }).length;
+  document.getElementById('out').textContent = results.join('\n') + '\n' + (fails ? fails + '件失敗' : '全件合格');
+}).catch(function (e) { document.getElementById('out').textContent = '実行エラー: ' + e.message; });
+</script>
+</body>
+</html>

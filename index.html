@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>スマブラSP 対策ガイド</title>
+<meta name="description" content="スマブラSP 対策ガイドの閲覧専用PWA。データは GitHub プライベートリポジトリから読み取る。">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0f2a4a">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+<h1><a href="#" id="homeLink">スマブラSP 対策ガイド</a></h1>
+<p class="sub">閲覧専用ビューア（Ver.13.0.1）・編集は回5で追加</p>
+<nav class="topnav">
+<button id="navList" type="button">キャラ一覧</button>
+<button id="navAppendix" type="button">付録</button>
+<button id="navSettings" type="button">接続設定</button>
+<button id="navDummy" type="button">ダミーモード</button>
+</nav>
+</header>
+<main id="main">
+<section id="statusBar" class="status" aria-live="polite">読み込み中…</section>
+<section id="settingsPanel" class="panel" hidden>
+<h2>接続設定</h2>
+<p>データ正本は GitHub プライベートリポジトリ <strong>kareeko8225/guide-data</strong>（main）です。アプリは GitHub REST API の GET のみを使い、書き込みは一切しません。トークンの送信先は api.github.com のみです。</p>
+<label>リポジトリ（owner/repo）<br><input id="repoInput" type="text" value="kareeko8225/guide-data" autocomplete="off"></label>
+<label>fine-grained PAT（Contents: 読み取り、Metadata: 読み取りのみの権限で発行してください）<br><input id="tokenInput" type="password" autocomplete="off" placeholder="ghp_ または github_pat_ から始まるトークン"></label>
+<p class="hint">トークンはこの端末の IndexedDB にだけ保存します。画面には表示されず、api.github.com 以外には送信しません。</p>
+<div class="row">
+<button id="saveTokenBtn" type="button">保存して読み込む</button>
+<button id="deleteTokenBtn" type="button">トークンを削除</button>
+<button id="dummyBtn" type="button">トークンなしでダミーモードを開く</button>
+</div>
+<p id="tokenState" class="hint"></p>
+<p class="hint">PAT の発行手順は README.md の「PAT の設定手順」を参照してください。無効・期限切れの場合は理由を表示して再入力を促します。</p>
+</section>
+<section id="listPanel" class="panel">
+<h2>キャラ一覧 <span id="charCount" class="hint"></span></h2>
+<label class="search">検索（名前・別名・ひらがな／カタカナ・英語）<br><input id="searchInput" type="search" placeholder="例：まりお / Mario / ルキナ / DK" autocomplete="off"></label>
+<p class="hint">バッジは読み込み時に計算します（保存しません）。「確認できず」は本文の節だけを数え、sources 節の注記は数えません。</p>
+<div id="charGrid" class="grid" role="list"></div>
+</section>
+<section id="charPanel" class="panel" hidden></section>
+<section id="appendixPanel" class="panel" hidden>
+<h2>付録</h2>
+<div id="appendixList" class="list"></div>
+<article id="appendixView"></article>
+</section>
+</main>
+<footer class="foot">
+<p>データ：GitHub kareeko8225/guide-data（プライベート）／アプリは読み取り専用。自分メモの表示枠は回5の編集機能で使います。</p>
+</footer>
+<script src="parser.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
