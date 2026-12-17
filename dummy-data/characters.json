@@ -1,5 +1,1 @@
-[
-  {"id": "test-a", "no": "01", "name": "テスト・ファイターA", "aliases": ["Test A", "てすとえー"], "order": 1},
-  {"id": "test-b", "no": "02", "name": "テスト・ファイターB", "aliases": ["Test B"], "order": 2},
-  {"id": "test-c", "no": "03", "name": "テスト・ファイターC", "aliases": ["Test C"], "order": 3}
-]
+[{"id": "dummy-a", "name": "テスト・ファイターA", "no": "01", "aliases": ["Alpha"], "order": 1}, {"id": "dummy-b", "name": "テスト・ファイターB", "no": "02", "aliases": ["Beta"], "order": 2}, {"id": "dummy-c", "name": "テスト・ファイターC", "no": "03", "aliases": ["Gamma"], "order": 3}]

@@ -1,9 +1,1 @@
-{
-  "name": "guide-app",
-  "version": "1.0.0",
-  "private": true,
-  "description": "スマブラSP 対策ガイド 閲覧専用PWA（回4）",
-  "scripts": {
-    "test": "node --test tests/parser.test.mjs"
-  }
-}
+{"name":"guide-app-round5","version":"5.0.0","private":true,"scripts":{"test":"node --test tests/editor.test.cjs","samples":"node tests/generate-samples.cjs"}}

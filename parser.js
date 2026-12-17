@@ -121,13 +121,10 @@ function matchesCharacter(ch, query) {
 }
 function escapeHtml(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 function inlineMd(s) {
-  var t = escapeHtml(s);
-  t = t.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-  t = t.replace(/\*([^*]+)\*/g, '<em>$1</em>');
-  t = t.replace(new RegExp(String.fromCharCode(96) + '([^' + String.fromCharCode(96) + ']+)' + String.fromCharCode(96), 'g'), '<code>$1</code>');
-  t = t.replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
-  t = t.replace(/(^|\s)(https?:\/\/[^\s<>]+)/g, '$1<a href="$2" target="_blank" rel="noopener noreferrer">$2</a>');
-  return t;
+  var token = /\[([^\]\r\n]+)\]\((https?:\/\/[^)\s]+)\)|(https?:\/\/[^\s<>]+)|\*\*([^*]+)\*\*|\*([^*]+)\*|`([^`]+)`/g;
+  var out='',last=0,m;
+  while((m=token.exec(s))){out+=escapeHtml(s.slice(last,m.index));if(m[1]||m[3]){var url=m[2]||m[3];out+='<a href="'+escapeHtml(url)+'" target="_blank" rel="noopener noreferrer">'+escapeHtml(m[1]||url)+'</a>';}else if(m[4])out+='<strong>'+escapeHtml(m[4])+'</strong>';else if(m[5])out+='<em>'+escapeHtml(m[5])+'</em>';else out+='<code>'+escapeHtml(m[6])+'</code>';last=token.lastIndex;}
+  return out+escapeHtml(s.slice(last));
 }
 function renderMarkdown(text) {
   var lines = String(text || '').split('\n'); var html = ''; var list = null;

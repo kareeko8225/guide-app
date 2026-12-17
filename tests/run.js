@@ -1,0 +1,1 @@
+(async()=>{let a=[],pass=0;for(const [name,fn] of Round5Cases){try{await fn();a.push('PASS '+name);pass++;}catch(e){a.push('FAIL '+name+' '+e.message);}}document.getElementById('results').textContent=a.join('\n')+'\n'+pass+'/'+Round5Cases.length+' PASS';document.documentElement.dataset.done='true';document.documentElement.dataset.pass=String(pass);})();

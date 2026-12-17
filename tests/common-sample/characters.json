@@ -1,0 +1,37 @@
+[
+  {
+    "id": "marth",
+    "no": "1",
+    "name": "テスト marth",
+    "aliases": [],
+    "order": 1
+  },
+  {
+    "id": "mario",
+    "no": "2",
+    "name": "テスト mario",
+    "aliases": [],
+    "order": 2
+  },
+  {
+    "id": "samus",
+    "no": "3",
+    "name": "テスト samus",
+    "aliases": [],
+    "order": 3
+  },
+  {
+    "id": "ryu",
+    "no": "4",
+    "name": "テスト ryu",
+    "aliases": [],
+    "order": 4
+  },
+  {
+    "id": "ken",
+    "no": "5",
+    "name": "テスト ken",
+    "aliases": [],
+    "order": 5
+  }
+]
