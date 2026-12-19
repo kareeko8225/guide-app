@@ -1,6 +1,6 @@
-# スマブラSP 対策ガイド PWA — 回5
+# スマブラSP 対策ガイド PWA — 回6
 
-回4閲覧PWAに自分メモ（層3a/3b）の編集と明示保存を追加した一式です。正本は `kareeko8225/guide-data` の `main`。実ガイド本文・本番名簿・実PATは同梱していません。回4の既存 manifest / icon / dummy / tests は今回の添付外だったため、架空データと必要な資材を再作成しています。
+自分メモ（層3a/3b）の閲覧・編集に、クイックメモと inbox を追加しました。正本は `kareeko8225/guide-data` の `main`。実ガイド本文・本番名簿・実PATは同梱していません。回4の既存 manifest / icon / dummy / tests は今回の添付外だったため、架空データと必要な資材を再作成しています。
 
 ## 配信・起動
 
@@ -8,7 +8,22 @@
 
 ## 接続設定・PAT
 
-GitHub の Settings → Developer settings → Personal access tokens → Fine-grained tokens。対象は guide-data のみに限定し、Repository permissions の **Contents: Read and write、Metadata: Read-only** を指定します。今回の既存PATの有効期限は2027-06-16。読み取り専用のPATでは保存できません。無効・期限切れ・権限不足の表示が出たら再入力または再発行してください。トークンは IndexedDB 内にのみ保存し、HTTPS の api.github.com にだけ送信します。リポジトリ設定を変更しても書き込み先は `kareeko8225/guide-data` に限定しています。端末紛失時はGitHub側で失効させてください。アプリの書き込み制限はクライアント側の制約であり、PAT自体の権限はリポジトリ全体に及ぶため保管に注意してください。
+GitHub の Settings → Developer settings → Personal access tokens → Fine-grained tokens。対象は guide-data のみに限定し、Repository permissions の **Contents: Read and write、Metadata: Read-only** を指定します。読み取り専用のPATでは保存できません。無効・期限切れ・権限不足の表示が出たら再入力または再発行してください。トークンは IndexedDB 内にのみ保存し、HTTPS の api.github.com にだけ送信します。リポジトリ設定を変更しても書き込み先は `kareeko8225/guide-data` に限定しています。端末紛失時はGitHub側で失効させてください。アプリの書き込み制限はクライアント側の制約であり、PAT自体の権限はリポジトリ全体に及ぶため保管に注意してください。
+
+## クイックメモと後送
+
+接続先を読み込むか、ダミーモードを開いたら、どの画面でも右下の「＋ クイックメモ」を押せます。本文を1件入力し、「メモを保存」を押します。自キャラは現在の選択、相手は開いている対戦相手から入ります。保存前に変更でき、自キャラ「不明」と相手「なし」も選べます。Markdown の節見出し（##）は使えません。
+
+保存時に端末の IndexedDB に記録し、オンラインならすぐに inbox/ へ新規作成します。ファイル名の時刻は UTC で、同名なら -2、-3 と続きます。送信に失敗した分も右下の「後送待ち」に残ります。アプリを開いた状態でのオンライン復帰、次回の接続先読み込み、再同期で順に再送します。送信済みの印は端末に残り、応答が途切れたときは候補ファイルの内容を照合します。送信前にサイトデータを消すと保留分も消えます。本文の編集、振り分け、却下は自動送信しません。
+
+## inbox の整理
+
+1. 「閲覧モード → 編集」から「inbox」を開きます。新着順です。「AI提案」は外部AIが置いた未採用のメモです。振り分けるまでキャラページやガイドには出ません。
+2. 自キャラ、相手、節IDを選びます。相手なしで自キャラガイド（3a）、相手ありで対戦メモ（3b）、自キャラ「共通」で全自キャラ共通の対戦メモを選べます。練習課題には回5の書式に合う本文を指定してください。
+3. 「振り分け」を押すと、必要ならテンプレートを作成し、選んだ節に本文と出所コメントを追記してから inbox の元ファイルを削除します。同節の競合では最新と追記案を確認してください。削除だけ失敗した場合は再度振り分け、取り込み済みの警告に出た行き先を確認して、削除だけ実行するかキャンセルします。
+4. 採用しない場合は「却下」を押し、確認して削除します。
+
+トークンなしで試すには「ダミーモード」で相手を開き、クイックメモを保存して上記の手順で振り分けます。端末内モックの一覧から消え、選択した節にだけ表示されます。
 
 ## 編集モードの使い方
 
@@ -31,11 +46,9 @@ GitHub の Settings → Developer settings → Personal access tokens → Fine-g
 
 ## テスト
 
-- `npm test`：依存なし。`node --test tests/editor.test.cjs`。
-- `tests/run.html`：同じテストをブラウザで実行します。
-- `npm run samples`：架空の3a・3b・エコー・差分なしのサンプルを生成します。
-- `python3 tests/reference/validate.py tests/samples/self`：回1の検証ツール（取得できた版、そのまま）で検証します。
-- `tests/common-sample/` は予約ID `_common` の互換性確認用に別置きしています。旧版の検証ツールでは E08 になります。`self: "*"` などの代替候補も不合格で、共通メモの意味を守るため `self: _common` を維持しています。発注者側で当該パスの予約ID許可が必要です。`python3 tests/check-common.py` で候補比較を再現できます（任意で正規名簿のパスを第1引数に指定）。`tests/reference/optional-common.patch` は旧版に対する任意の修正案で、guide-dataへの適用は行っていません。
-- `tests/browser-unit-smoke.py` と `tests/browser-ui-smoke.py`：任意のPlaywright＋Chromium検証用（npm testには不要）。後者はIndexedDBのテスト用シムを使用します。実IndexedDB/実機PWAのE2Eではありません。
+- `npm test` で編集、パーサー、inbox の自動テストを実行します。追加パッケージは不要です。不足していたパーサー用入力は架空の4件です。
+- `tests/run.html` で回5のテストをブラウザでも実行できます。
+- Playwright と Chromium を用意し、上記のローカルサーバーを起動して `node --test tests/inbox.browser.cjs` を実行すると、実 IndexedDB とモック通信で回6の操作を確認できます。必要なら環境変数 `CHROMIUM` に実行ファイルのパスを指定します。
+- `tests/samples/inbox/` に生成物の例があります。`npm run samples` は回5の自分メモの例を生成します。
 
-詳しい結果、変更一覧、制約は `REPORT.md` を参照してください。回6のinbox/クイックメモ、層1、収集本文編集、自動コミット、AI編集は未実装です。
+回5の履歴は `REPORT.md` にあります。共通メモは既存の `self: _common` を維持しています。旧検証器との比較用 `tests/check-common.py` には別途 `tests/reference/validate.py` が必要です。

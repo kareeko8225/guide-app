@@ -1,5 +1,5 @@
 // パーサの自動テスト。実行方法: npm test （node --test tests/parser.test.mjs）
-// 実データサンプル4件（tests/fixtures/）を使ったケースを含む。
+// 架空の入力4件を使ったケースを含む。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -28,8 +28,8 @@ test('統合版マリオ: 出典10行を5欄に分割する', function () {
   assert.equal(first.ok, true);
   assert.equal(first.medium, 'YouTube');
   assert.ok(first.title.indexOf('マリオの最強行動') >= 0);
-  assert.ok(first.author.indexOf('Zackray') >= 0);
-  assert.equal(first.url, 'https://www.youtube.com/watch?v=m3Ad0geR4Vk');
+  assert.ok(first.author.indexOf('架空の投稿者') >= 0);
+  assert.equal(first.url, 'https://example.test/watch?v=1');
   assert.ok(first.date.indexOf('約4年前') >= 0);
   assert.equal(p.sources.notes.length, 1);
   assert.ok(p.sources.notes[0].indexOf('※') === 0);
@@ -46,9 +46,9 @@ test('統合版ソラ: sources 空でも他節の出典行を6件拾う', functi
   assert.equal(p.sources.rows.length, 0);
   assert.equal(p.sources.inSection.length, 6);
   var urls = p.sources.inSection.map(function (x) { return x.url; });
-  assert.ok(urls.indexOf('https://note.com/unitama5/n/n5332fa5fb087') >= 0);
-  assert.ok(urls.indexOf('https://www.youtube.com/watch?v=hP_qebTUluA') >= 0);
-  assert.ok(urls.indexOf('https://note.com/tezzerecco/n/nff36dd5f11c0') >= 0);
+  assert.ok(urls.indexOf('https://example.test/1') >= 0);
+  assert.ok(urls.indexOf('https://example.test/2') >= 0);
+  assert.ok(urls.indexOf('https://example.test/3') >= 0);
   assert.equal(p.sources.inSection[0].sectionId, 'threats');
 });
 test('統合版ソラ: 確認できずは weakness と defense で各1件、合計2件', function () {

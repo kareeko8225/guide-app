@@ -66,17 +66,17 @@ function patch(text,path,ids,id,body,date,heading){
  const u=s.fields.updated, quote=/^['"]/.test(u.raw)?u.raw[0]:'';next=next.slice(0,u.start)+quote+date+quote+next.slice(u.end);validate(next,path,ids);return next;
 }
 function conflict(latest,base,id,body){return {status:'conflict',latest,base,remote:latest?sectionBody(latest.text,id):null,local:body};}
-async function save({store,path,ids,id,base,body,date,heading,summary='メモを更新',online=true}){
+async function save({store,path,ids,id,base,body,date,heading,summary='メモを更新',online=true,canRetry=()=>true}){
  pathInfo(path,ids);if(!base||!base.sha)throw Error('元shaがありません');const before=sectionBody(base.text,id);const next=patch(base.text,path,ids,id,body,date,heading);if(next===base.text)return {status:'unchanged',record:base};if(!online)throw Error('オフライン：下書きのみ保存しました');
  const message='edit('+path+'#'+id+'): '+summary.replace(/[\r\n]/g,' ').trim();
  let firstError;try{return {status:'saved',record:await store.put(path,next,base.sha,message)};}catch(e){if(![409,422].includes(e.status))throw e;firstError=e;}
  const latest=await store.get(path);if(!latest)return conflict(null,base,id,body);if(latest.sha===base.sha)throw firstError;
  validate(latest.text,path,ids);const remote=sectionBody(latest.text,id);
- if(remote!==before||getSection(latest.text,id)?.header!==getSection(base.text,id)?.header||scan(latest.text).fm.state!==scan(base.text).fm.state)return conflict(latest,base,id,body);
+ if(!canRetry(latest)||remote!==before||getSection(latest.text,id)?.header!==getSection(base.text,id)?.header||scan(latest.text).fm.state!==scan(base.text).fm.state)return conflict(latest,base,id,body);
  const merged=patch(latest.text,path,ids,id,body,date,heading);
  if(merged===latest.text)return {status:'unchanged',record:latest};
  try{return {status:'saved',record:await store.put(path,merged,latest.sha,message),retried:true};}catch(e){if(![409,422].includes(e.status))throw e;const newest=await store.get(path);if(newest&&newest.sha===latest.sha)throw e;return conflict(newest,base,id,body);}
 }
 async function create({store,path,ids,state='active',date,online=true}){pathInfo(path,ids);if(!online)throw Error('オフライン：新規作成はできません');const text=template(path,ids,state,date);if(await store.get(path))throw Error('既存ファイルがあります。同期してください');return store.put(path,text,null,'edit('+path+'#'+(path.endsWith('/guide.md')?'policy':'threats')+'): '+(state==='no-diff'?'差分なしを作成':'テンプレートを作成'));}
-const api={GUIDE,VS,LABEL,ECHO,pathInfo,scan,validate,template,getSection,sectionBody,visibleBody,recorded,patch,save,create,echoBody};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.GuideEditor=api;
+const api={checkBody,GUIDE,VS,LABEL,ECHO,pathInfo,scan,validate,template,getSection,sectionBody,visibleBody,recorded,patch,save,create,echoBody};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.GuideEditor=api;
 })(typeof window==='undefined'?globalThis:window);
