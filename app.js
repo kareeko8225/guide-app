@@ -1,8 +1,8 @@
-// app.js: 閲覧・self メモ編集。書き込みは editor.js の許可パスのみ。
+// app.js: 閲覧・self メモ編集。書き込みは editor.js と inbox.js の許可パスのみ。
 // 外部への送信先は https://api.github.com のみ。ダミーデータは同一オリジンの相対パスで読む。
 (function () {
 'use strict';
-var P = window.GuideParser; var E = window.GuideEditor;
+var I = window.GuideInbox; var P = window.GuideParser; var E = window.GuideEditor;
 var API_BASE = 'https://api.github.com';
 var DEFAULT_REPO = 'kareeko8225/guide-data';
 var DB_NAME = 'guide-app'; var STORE_SETTINGS = 'settings'; var STORE_CACHE = 'cache'; var STORE_META = 'meta';
@@ -22,7 +22,7 @@ function scope() { return state.mode === 'dummy' ? 'dummy' : 'github:' + state.r
 function ids() { return state.characters.map(c=>c.id); }
 function today() { let d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 function apiError(status, detail) {
-  var messages={401:'PAT が無効または期限切れです。接続設定から再入力／再発行してください（期限予定 2027-06-16）。',403:'権限不足またはAPI制限です。Contents 読み書き・Metadata 読み取り、期限を確認し再入力／再発行してください。',404:'リポジトリ／ファイルが見つからないか、PAT の対象リポジトリ権限がありません。',409:'競合しました。',422:'GitHub が変更を拒否しました（sha競合または入力・権限・ブランチ設定）。'};
+  var messages={401:'PAT が無効または期限切れです。接続設定から再入力／再発行してください。',403:'権限不足またはAPI制限です。Contents 読み書き・Metadata 読み取り、期限を確認し再入力／再発行してください。',404:'リポジトリ／ファイルが見つからないか、PAT の対象リポジトリ権限がありません。',409:'競合しました。',422:'GitHub が変更を拒否しました（sha競合または入力・権限・ブランチ設定）。'};
   var e=new Error('HTTP '+status+'：'+(messages[status]||'GitHub API エラー')+(detail?' '+detail:''));e.status=status;return e;
 }
 function ghFetch(path, options={}, missing=false, context={repo:state.repo,token:state.token}) {
@@ -50,22 +50,60 @@ async function loadFromGitHub(){
   let byPath=Object.fromEntries((tree.tree||[]).filter(x=>x.type==='blob').map(x=>[x.path,x.sha]));
   if(!byPath['characters.json'])throw Error('characters.json がありません');
   let chars=JSON.parse((await ghGetText('characters.json',byPath['characters.json'])).text).sort((a,b)=>a.order-b.order), keys=chars.map(c=>c.id);
-  let wanted=Object.keys(byPath).filter(p=>{if(/^collected\/(integrated|rizeas)\//.test(p))return keys.some(id=>p.endsWith('/'+id+'.md'));if(APPENDIX_FILES.some(a=>p==='appendix/'+a[0]))return true;try{E.pathInfo(p,keys);return true;}catch(_){return false;}});
-  let files={},records={};for(let i=0;i<wanted.length;i+=12)await Promise.all(wanted.slice(i,i+12).map(async p=>{let rec=await ghGetText(p,byPath[p]);files[p]=rec.text;if(p.startsWith('self/'))records[p]=rec;}));
+  let wanted=Object.keys(byPath).filter(p=>{if(I.allowed(p))return true;if(/^collected\/(integrated|rizeas)\//.test(p))return keys.some(id=>p.endsWith('/'+id+'.md'));if(APPENDIX_FILES.some(a=>p==='appendix/'+a[0]))return true;try{E.pathInfo(p,keys);return true;}catch(_){return false;}});
+  let files={},records={};for(let i=0;i<wanted.length;i+=12)await Promise.all(wanted.slice(i,i+12).map(async p=>{let rec=await ghGetText(p,byPath[p]);files[p]=rec.text;if(I.allowed(p)||p.startsWith('self/'))records[p]=rec;}));
   state.characters=chars;state.files=files;state.records=records;state.lastSync=new Date();await snapshot();state.ready=true;setStatus('同期しました（'+state.lastSync.toLocaleString('ja-JP')+'）。キャラ '+chars.length+' 体。');
  }catch(err){state.offline=true;if(!await restoreSnapshot())throw err;state.ready=true;setStatus('同期失敗：キャッシュ表示・保存停止。'+err.message,true);}
- await restoreSelection();
+ await restoreSelection(); await sendPending();
 }
-function makeStore(){
+function makeStore(inbox=false){
  const context={repo:state.repo,token:state.token}, keys=ids(), mock=state.mode==='dummy';
- if(mock)return {
-  async get(path){E.pathInfo(path,keys);let all=await idbGet(await getDb(),'mock','files')||{};return all[path]||null;},
-  async put(path,text,sha,message){E.validate(text,path,keys);let db=await getDb();return new Promise((resolve,reject)=>{let tx=db.transaction('mock','readwrite'),os=tx.objectStore('mock'),q=os.get('files'),rec;let err; q.onsuccess=()=>{let all=q.result||{},old=all[path];if((old?old.sha:null)!==sha){err=apiError(409);tx.abort();return;}rec={text,sha:crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random(),message};all[path]=rec;os.put(all,'files');};tx.oncomplete=()=>resolve(rec);tx.onerror=tx.onabort=()=>reject(err||tx.error||Error('モック保存失敗'));});}
- };
+ function check(path){if(inbox)I.guard(path);else E.pathInfo(path,keys);}
+ async function write(path,text,sha,message){
+  check(path);
+  const remove=text===null;
+  if(remove){
+   if(!inbox||!sha)throw Error('inbox と元shaが必要です');
+  }else if(inbox){
+   const f=I.parse(text);
+   if(sha!==null||f.lineage!=='self'||f.author!=='me')throw Error('本人の新規メモのみ保存できます');
+  }else E.validate(text,path,keys);
+  if(mock){
+   const db=await getDb();
+   return new Promise((resolve,reject)=>{
+    const tx=db.transaction('mock','readwrite'),os=tx.objectStore('mock'),q=os.get('files');
+    let rec,err;
+    q.onsuccess=()=>{
+     const all=q.result||{};
+     if((all[path]?.sha??null)!==sha){err=apiError(409);tx.abort();return;}
+     if(remove)delete all[path];
+     else all[path]=rec={text,sha:crypto.randomUUID(),message};
+     os.put(all,'files');
+    };
+    tx.oncomplete=()=>resolve(rec);
+    tx.onerror=tx.onabort=()=>reject(err||tx.error||Error('モック保存失敗'));
+   });
+  }
+  if(context.repo!==DEFAULT_REPO)throw Error('書き込み先は '+DEFAULT_REPO+' に限定しています');
+  if(!context.token)throw Error('PAT を再入力してください');
+  if(!navigator.onLine||(state.offline&&(!inbox||remove)))throw Error('オフライン／同期失敗');
+  const body={message,branch:'main'};
+  if(!remove)body.content=encode(text);
+  if(sha!==null){if(!sha)throw Error('元sha必須');body.sha=sha;}
+  const data=await ghFetch(contents(path),{method:remove?'DELETE':'PUT',body:JSON.stringify(body)},false,context);
+  if(remove)return;
+  if(!data.content?.sha)throw Error('保存応答のshaがありません。同期して確認してください');
+  return {text,sha:data.content.sha};
+ }
  return {
-  async get(path){E.pathInfo(path,keys);let data=await ghFetch(contents(path)+'?ref=main',{},true,context);return data?decode(data):null;},
-  async put(path,text,sha,message){E.validate(text,path,keys);if(context.repo!==DEFAULT_REPO)throw Error('書き込み先は '+DEFAULT_REPO+' に限定しています');if(!context.token)throw Error('PAT を再入力してください');if(!navigator.onLine||state.offline)throw Error('オフライン／同期失敗：下書きのみ');
-   let body={message,content:encode(text),branch:'main'};if(sha!==null){if(!sha)throw Error('元sha必須');body.sha=sha;}let data=await ghFetch(contents(path),{method:'PUT',body:JSON.stringify(body)},false,context);if(!data.content||!data.content.sha)throw Error('保存応答のshaがありません。同期して確認してください');return {text,sha:data.content.sha};}
+  async get(path){
+   check(path);
+   if(mock)return (await idbGet(await getDb(),'mock','files'))?.[path]||null;
+   const data=await ghFetch(contents(path)+'?ref=main',{},true,context);
+   return data?decode(data):null;
+  },
+  put:write,
+  remove:(path,sha,message)=>write(path,null,sha,message)
  };
 }
 async function remember(path,rec){state.records[path]=rec;state.files[path]=rec.text;if(state.mode==='github'){await idbPut(await getDb(),STORE_CACHE,scope()+':'+path,rec);await snapshot();}}
@@ -84,7 +122,7 @@ function loadDummy() {
     state.characters.forEach(function (ch) { paths.push('dummy-data/collected/integrated/' + ch.id + '.md'); paths.push('dummy-data/collected/rizeas/' + ch.id + '.md'); });
     ['dummy-data/appendix/appendix-1.md', 'dummy-data/appendix/appendix-2.md', 'dummy-data/appendix/appendix-3.md', 'dummy-data/appendix/integrated-context.md', 'dummy-data/appendix/rizeas-context.md'].forEach(function (p) { paths.push(p); });
     return Promise.all(paths.map(function (p) { return dummyFetch(p).then(function (t) { state.files[p] = t; }).catch(function () { state.files[p] = ''; }); }));
-  }).then(async function () { state.records=await idbGet(await getDb(),'mock','files')||{}; state.ready=true; await restoreSelection(); setStatus('ダミーモード（端末内モック保存・GitHub には接続しません）。'); });
+  }).then(async function () { state.records=await idbGet(await getDb(),'mock','files')||{}; state.ready=true; await restoreSelection(); await sendPending(); setStatus('ダミーモード（端末内モック保存・GitHub には接続しません）。'); });
 }
 function fileText(lineage, id) {
   var prefix = state.mode === 'dummy' ? 'dummy-data/' : '';
@@ -92,7 +130,7 @@ function fileText(lineage, id) {
 }
 function appendixText(name) { var prefix = state.mode === 'dummy' ? 'dummy-data/' : ''; return state.files[prefix + 'appendix/' + name] || ''; }
 // ---- 画面 ----
-function showPanel(name) { state.page=name; $('editorPanel').hidden=name!=='editor'; $('listPanel').hidden = name !== 'list'; $('charPanel').hidden = name !== 'char' && name !== 'guide'; $('appendixPanel').hidden = name !== 'appendix'; $('settingsPanel').hidden = name !== 'settings'; }
+function showPanel(name) { if(name!=='inbox')$('inboxPanel').replaceChildren(); state.page=name; $('inboxPanel').hidden=name!=='inbox'; $('editorPanel').hidden=name!=='editor'; $('listPanel').hidden = name !== 'list'; $('charPanel').hidden = name !== 'char' && name !== 'guide'; $('appendixPanel').hidden = name !== 'appendix'; $('settingsPanel').hidden = name !== 'settings'; }
 function badge(text, cls) { var s = el('span', 'badge ' + cls, text); return s; }
 function renderList() { refreshToolbar();
   var q = $('searchInput').value || '';
@@ -203,8 +241,11 @@ function isLucina(){return state.current==='marth'&&state.variant==='lucina';}
 function selfName(id){let c=state.characters.find(x=>x.id===id);return id==='_common'?'共通':(id===state.current&&id==='marth'?(isLucina()?'ルキナ':'マルス'):c?c.name:id||'未選択');}
 async function restoreSelection(){let v=await idbGet(await getDb(),STORE_SETTINGS,scope()+':selection');state.current=v&&ids().includes(v.id)?v.id:ids().includes('marth')?'marth':ids()[0]||'';state.variant=v&&v.id===state.current?v.variant:state.current==='marth'?'lucina':'';refreshToolbar();}
 async function selectSelf(value){let [id,variant='']=value.split(':');if(!ids().includes(id))return;state.current=id;state.variant=variant;await idbPut(await getDb(),STORE_SETTINGS,scope()+':selection',{id,variant});rerender();}
-function refreshToolbar(){let sel=$('selfSelect');sel.innerHTML='';state.characters.forEach(c=>{let options=c.id==='marth'?[['marth:marth','マルス'],['marth:lucina','ルキナ']]:[[c.id,c.name]];options.forEach(([v,n])=>{let opt=el('option',null,n+(state.records[guidePath(c.id)]?' ★':''));opt.value=v;sel.append(opt);});});sel.value=state.current==='marth'?'marth:'+(state.variant||'marth'):state.current;sel.disabled=!state.ready||state.busy;$('navGuide').disabled=!state.ready||state.busy;$('syncBtn').disabled=state.mode!=='github'||!state.token||state.busy;$('editToggle').textContent=state.edit?'編集モード → 閲覧':'閲覧モード → 編集';$('editToggle').setAttribute('aria-pressed',String(state.edit));$('modeLabel').textContent=state.mode==='dummy'?'ダミー：端末内モック（GitHub送信なし）':state.offline?'オフライン／同期失敗：保存停止':'GitHub：self/ のみ保存';}
-function rerender(){refreshToolbar();if(state.page==='char'&&state.target)renderCharacter(state.target);else if(state.page==='guide')renderGuide();else if(state.page==='editor'){returnFromEditor();}else renderList();}
+function refreshToolbar(){
+ $('inboxBtn').hidden=!state.edit||!state.ready;
+ $('quick').disabled=!state.ready||state.busy;
+ let sel=$('selfSelect');sel.innerHTML='';state.characters.forEach(c=>{let options=c.id==='marth'?[['marth:marth','マルス'],['marth:lucina','ルキナ']]:[[c.id,c.name]];options.forEach(([v,n])=>{let opt=el('option',null,n+(state.records[guidePath(c.id)]?' ★':''));opt.value=v;sel.append(opt);});});sel.value=state.current==='marth'?'marth:'+(state.variant||'marth'):state.current;sel.disabled=!state.ready||state.busy;$('navGuide').disabled=!state.ready||state.busy;$('syncBtn').disabled=state.mode!=='github'||!state.token||state.busy;$('editToggle').textContent=state.edit?'編集モード → 閲覧':'閲覧モード → 編集';$('editToggle').setAttribute('aria-pressed',String(state.edit));$('modeLabel').textContent=state.mode==='dummy'?'ダミー：端末内モック（GitHub送信なし）':state.offline?'オフライン／同期失敗：保存停止':'GitHub：self/・inbox/';}
+function rerender(){refreshToolbar();if(state.page==='inbox')showPanel('list');if(state.page==='char'&&state.target)renderCharacter(state.target);else if(state.page==='guide')renderGuide();else if(state.page==='editor'){returnFromEditor();}else renderList();}
 function memoBlock(path,sid,s,label){let box=el('div','block memo');box.append(el('h4',null,label));if(s&&E.visibleBody(s.body))box.append(markdown(s.body));else if(state.edit)box.append(el('p','empty','（未記入）'));if(state.edit){box.append(btn(s?'この節を編集':'この節を作る',()=>openEditor(path,sid)));if(s&&sid!=='practice'&&E.visibleBody(s.body))box.append(btn('この節の本文を削除',()=>openEditor(path,sid,true)));}return box;}
 function renderGuide(){showPanel('guide');refreshToolbar();let panel=$('charPanel'),path=guidePath(state.current),m=readMemo(path);panel.innerHTML='';panel.append(el('h2',null,selfName(state.current)+'：自キャラガイド'),btn('← 一覧に戻る',()=>{renderList();showPanel('list');}));if(!m){panel.append(el('p','hint','自キャラガイドはまだありません。'));if(state.edit&&path)panel.append(btn('自キャラ追加（選択中のキャラ）',()=>createFile(path,'active')));}else{let order=[...E.GUIDE,...m.sections.map(s=>s.id).filter(id=>!E.GUIDE.includes(id))];order.forEach(id=>{let x=m.sections.find(s=>s.id===id);let sec=el('section','section');sec.append(memoBlock(path,id,x,E.LABEL[id]||(x&&x.heading)||id));panel.append(sec);});if(state.edit)panel.append(btn('追加節を作る',()=>addCustom(path)));}
  panel.append(el('h3',null,'記入済みの相手別メモ'));state.characters.forEach(c=>{let p=vsPath(state.current,c.id),m=readMemo(p);if(!m||!E.recorded(state.records[p].text))return;let d=el('details','section');d.append(el('summary',null,c.name+(m.fm.state==='no-diff'?'：差分なし':'')),btn('相手ページを開く',()=>renderCharacter(c)));if(m.fm.state==='no-diff')d.append(el('p',null,'汎用の対策で十分（'+selfName(state.current)+'）'));else m.sections.filter(x=>E.visibleBody(x.body)).forEach(x=>d.append(memoBlock(p,x.id,x,x.heading)));panel.append(d);});}
@@ -229,7 +270,153 @@ async function saveEditor(summary,note){let sess=session;if(!state.edit||!sess)r
  if(result.status==='conflict'){showConflict(sess,result);return;}if(result.record&&result.status==='saved')await remember(sess.path,result.record);await dropDraft(sess);setStatus(result.status==='saved'?(state.mode==='dummy'?'モック保存完了（GitHub送信なし）':'GitHub に保存しました。')+(result.retried?'（他節の更新を保持して再試行）':''):'変更なし：PUTなし');returnFromEditor();});}catch(e){note.textContent=e.message;setStatus(e.message,true);}}
 function showConflict(sess,result){let panel=$('editorPanel');panel.innerHTML='';panel.append(el('h2',null,'競合：自動上書きしません'),el('p','hint','両方を確認して選択してください。自分の本文を選んだ場合も、次の保存ボタンを押すまで書き込みません。'));let cols=el('div','conflict-columns');[['GitHub／モックの最新本文',result.remote],['自分の下書き',result.local]].forEach(([name,body])=>{let box=el('div','block');box.append(el('h3',null,name),el('pre',null,body===null?'（節またはファイルなし）':body));cols.append(box);});panel.append(cols);if(result.latest){let latest=result.latest;panel.append(btn('最新を採用（下書きを破棄）',async()=>{await remember(sess.path,latest);await dropDraft(sess);returnFromEditor();}));if(sess.id!=='practice'&&E.scan(latest.text).fm.state==='active'||sess.id!=='practice'&&!E.scan(latest.text).fm.opp){panel.append(btn('自分の本文を採用して編集に戻る',async()=>{sess.base=latest;sess.source=latest.text;sess.old=E.sectionBody(latest.text,sess.id)||'';sess.input=normalized(result.local);await putDraft(sess);renderEditor('最新shaに基づきます。保存はまだ行っていません。');}));}if(sess.id==='practice')panel.append(btn('最新記録に自分の追記を足す（確認して保存）',async()=>{sess.base=latest;sess.source=latest.text;sess.old=E.sectionBody(latest.text,sess.id)||'';await putDraft(sess);renderEditor('最新の記録を確認し、追記内容を確認してください。');}));}panel.append(btn('戻る（下書きを保持）',returnFromEditor));}
 
+async function outbox(){
+ const db=await getDb(),prefix=scope()+':pending:';
+ return {
+  put:(key,item)=>idbPut(db,STORE_META,key,item),
+  add:item=>idbPut(db,STORE_META,prefix+Date.now()+':'+crypto.randomUUID(),item),
+  async pending(){
+   const keys=await new Promise((resolve,reject)=>{
+    const q=db.transaction(STORE_META).objectStore(STORE_META).getAllKeys(IDBKeyRange.bound(prefix,prefix+'\uffff'));
+    q.onsuccess=()=>resolve(q.result);
+    q.onerror=()=>reject(q.error);
+   });
+   const entries=await Promise.all(keys.map(async k=>[k,await idbGet(db,STORE_META,k)]));
+   return entries.filter(([,v])=>!v.sent);
+  }
+ };
+}
+async function sendPending(){
+ const queue=await outbox();
+ async function count(){
+  const n=(await queue.pending()).length;
+  $('pending').textContent=n?'（後送待ち '+n+'件）':'';
+ }
+ await count();
+ try{
+  const run=()=>I.flush(queue,makeStore(true),()=>navigator.onLine&&(state.mode==='dummy'||!!state.token),remember);
+  if(navigator.locks)await navigator.locks.request('guide-inbox:'+scope(),run);
+  else await run();
+ }catch(e){setStatus('メモは端末に保留中です。'+e.message,true);}
+ finally{await count();}
+}
+function resumePending(){
+ if(state.busy){setTimeout(resumePending,500);return;}
+ if(state.ready)lock(sendPending).then(()=>{if(state.page==='inbox')renderInbox();}).catch(e=>setStatus(e.message,true));
+}
+function fields(self,opp,triage){
+ const box=el('div','memo-fields');
+ function choice(title,empty,value){
+  const label=el('label',null,title),select=el('select');
+  select.add(new Option(empty,''));
+  for(const ch of state.characters)select.add(new Option(ch.name,ch.id));
+  select.value=ids().includes(value)?value:'';
+  label.append(select);box.append(label);
+  return select;
+ }
+ const mine=choice('自キャラ',triage?'共通':'不明',self);
+ const enemy=choice('相手',triage?'なし（自キャラガイド）':'なし（general）',opp);
+ return {box,mine,enemy};
+}
+function openQuick(){
+ if(!state.ready||state.busy)return;
+ const dialog=$('quickDialog'),input=el('textarea'),error=el('p');
+ const opp=state.page==='char'?state.target.id:state.page==='editor'?E.pathInfo(session.path,ids()).opp:'';
+ const {box,mine,enemy}=fields(state.current,opp,false);
+ input.placeholder='対戦直後の気づき（Markdown）';
+ input.setAttribute('aria-label','メモ本文');
+ dialog.replaceChildren(el('h2',null,'クイックメモ'),input,box,error,
+  btn('メモを保存',async()=>{
+   try{
+    await lock(async()=>{
+     const item=I.proposal(input.value,mine.value,enemy.value);
+     await (await outbox()).add(item);
+     dialog.close();
+     setStatus('メモを端末に保存しました。');
+     await sendPending();
+     if(state.page==='inbox')renderInbox();
+    });
+   }catch(e){if(dialog.open)error.textContent=e.message;else setStatus(e.message,true);}
+  }),btn('キャンセル',()=>dialog.close()));
+ dialog.showModal();input.focus();
+}
+function renderInbox(){
+ if(!state.edit||!state.ready)return;
+ showPanel('inbox');
+ const panel=$('inboxPanel'),items=[];
+ panel.replaceChildren(el('h2',null,'inbox ・ 未振り分け'));
+ for(const [source,record] of Object.entries(state.records)){
+  if(!I.allowed(source))continue;
+  try{items.push({source,record,note:I.parse(record.text)});}
+  catch(e){panel.append(el('p','hint',source+'：'+e.message));}
+ }
+ items.sort((a,b)=>Date.parse(b.note.created)-Date.parse(a.note.created));
+ if(!items.length&&panel.children.length===1)panel.append(el('p','hint','振り分け待ちのメモはありません。'));
+ for(const item of items)panel.append(inboxCard(item));
+}
+function inboxCard({source,record,note}){
+ const card=el('article'),feedback=el('div'),section=el('select');
+ const {box,mine,enemy}=fields(note.self,note.opp,true);
+ const label=el('label',null,'節ID');
+ label.append(section);box.append(label);
+ const path=()=>enemy.value?vsPath(mine.value||'_common',enemy.value):guidePath(mine.value);
+ function update(){
+  section.replaceChildren();
+  if(!path()){section.add(new Option('自キャラまたは相手を選択',''));return;}
+  const fixed=E.pathInfo(path(),ids()).order;
+  const extra=readMemo(path())?.sections.filter(s=>s.id.startsWith('x-'))||[];
+  for(const id of fixed)section.add(new Option(E.LABEL[id]+' ('+id+')',id));
+  for(const s of extra)section.add(new Option(s.heading+' ('+s.id+')',s.id));
+ }
+ mine.onchange=enemy.onchange=update;update();
+ async function act(drop){
+  if(!state.edit||state.page!=='inbox')return;
+  feedback.replaceChildren();
+  try{
+   await lock(async()=>{
+    if(!online())throw Error('オンラインで再同期してください');
+    const inbox=makeStore(true);
+    if(drop){
+     if(!confirm('このメモを振り分けずに削除しますか？'))return;
+     await inbox.remove(source,record.sha,'drop('+source+')');
+    }else{
+     if(!path()||!section.value)throw Error('自キャラまたは相手を選択してください');
+     const dest=path();
+     const result=await I.triage({source,record,path:dest,id:section.value,ids:ids(),date:today(),
+      records:state.records,store:makeStore(),inbox,remember,
+      confirmDelete:where=>confirm('取り込み済みの可能性があります。'+where+' に記録があります。追記せず inbox のみ削除しますか？')});
+     if(result.status==='cancelled')return;
+     if(result.status==='conflict'){
+      feedback.append(el('h3',null,'競合 ・ 最新と追記案を確認してください'),
+       el('strong',null,'最新'),el('pre',null,result.remote??'節なし'),
+       el('strong',null,'追記案'),el('pre',null,result.local));
+      if(result.latest){
+       await remember(dest,result.latest);
+       feedback.append(el('p',null,'もう一度振り分けると最新の本文に追記します。'));
+      }
+      return;
+     }
+    }
+    delete state.records[source];delete state.files[source];
+    renderInbox();
+    if(state.mode==='github'){
+     await idbDelete(await getDb(),STORE_CACHE,scope()+':'+source);
+     await snapshot();
+    }
+   });
+  }catch(e){feedback.append(el('p','status offline',e.message));}
+ }
+ card.append(badge(note.badge,'lineage'),el('span',null,' '+selfName(note.self==='*'?'_common':note.self)+' ／ '+(note.opp?selfName(note.opp):'相手なし')),
+  el('small',null,' ・ '+new Date(note.created).toLocaleString('ja-JP')),el('pre',null,note.body),
+  box,btn('振り分け',()=>act(false)),btn('却下',()=>act(true)),feedback);
+ return card;
+}
+
 function bind() {
+ $('quick').onclick=openQuick;
+ $('inboxBtn').onclick=()=>{if(!state.busy)renderInbox();};
+ window.addEventListener('online',resumePending);
+
   $('editToggle').addEventListener('click',()=>{if(state.busy)return;state.edit=!state.edit;rerender();});
   $('selfSelect').addEventListener('change',()=>{if(!state.busy)selectSelf($('selfSelect').value).catch(e=>setStatus(e.message,true));});
   $('navGuide').addEventListener('click',()=>{if(!state.busy&&state.ready)renderGuide();});

@@ -25,14 +25,15 @@
 <button id="syncBtn" type="button">再同期</button>
 <button id="navDummy" type="button">ダミーモード</button>
 </nav>
-<div class="row toolbar"><label>現在の自キャラ <select id="selfSelect"></select></label><button id="editToggle" type="button" aria-pressed="false">閲覧モード → 編集</button></div>
+<div class="row toolbar"><label>現在の自キャラ <select id="selfSelect"></select></label><button id="editToggle" type="button" aria-pressed="false">閲覧モード → 編集</button><button id="inboxBtn" hidden>inbox</button></div>
 <p id="modeLabel" class="sub" aria-live="polite"></p>
 </header>
 <main id="main">
+<section class="panel" id="inboxPanel" hidden></section>
 <section id="statusBar" class="status" aria-live="polite">読み込み中…</section>
 <section id="settingsPanel" class="panel" hidden>
 <h2>接続設定</h2>
-<p>データ正本は GitHub プライベートリポジトリ <strong>kareeko8225/guide-data</strong>（main）です。アプリは self/ のみ明示保存時に書き込みます。トークンの送信先は api.github.com のみです。</p>
+<p>データ正本は GitHub プライベートリポジトリ <strong>kareeko8225/guide-data</strong>（main）です。アプリは self/ と inbox/ に書き込みます（メモは復帰時に自動送信）。トークンの送信先は api.github.com のみです。</p>
 <label>リポジトリ（owner/repo）<br><input id="repoInput" type="text" value="kareeko8225/guide-data" autocomplete="off"></label>
 <label>fine-grained PAT（Contents: 読み書き、Metadata: 読み取りのみの権限で発行してください）<br><input id="tokenInput" type="password" autocomplete="off" placeholder="ghp_ または github_pat_ から始まるトークン"></label>
 <p class="hint">トークンはこの端末の IndexedDB にだけ保存します。画面には表示されず、api.github.com 以外には送信しません。</p>
@@ -59,10 +60,13 @@
 </section>
 </main>
 <footer class="foot">
-<p>データ：GitHub kareeko8225/guide-data（プライベート）／書き込みは self/ のみ。</p>
+<p>データ：GitHub kareeko8225/guide-data（プライベート）／書き込みは self/ と inbox/ のみ。</p>
 </footer>
 <script src="parser.js"></script>
 <script src="editor.js"></script>
+<button id="quick" disabled>＋ クイックメモ<span id="pending"></span></button>
+<dialog id="quickDialog"></dialog>
+<script src="inbox.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
